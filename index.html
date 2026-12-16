@@ -1,0 +1,180 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Bitácora"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#3b7a57"><title>Bitácora Calórica</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f4efe6;color:#2b2b2b;margin:0;padding:12px}
+#app{max-width:480px;margin:auto}.card{background:#fffdf8;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
+h2,h3{margin:0 0 8px}input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:9px;margin:4px 0;border-radius:8px;border:1px solid #bbb}
+button{background:#3b7a57;color:#fff;border:0;cursor:pointer}button.s{background:#999;width:auto;padding:6px 10px}
+.nav{display:flex;align-items:center;justify-content:space-between}.nav button{width:44px}
+.row{display:flex;justify-content:space-between;gap:6px}.big{font-size:1.3em;font-weight:700}
+.def{color:#2a7a3f}.sup{color:#b3402a}small{color:#666}#msg{color:#b3402a}
+</style></head><body><div id="app"></div><div id="msg"></div>
+<script>
+const K='bitacora_v1';
+let S=JSON.parse(localStorage.getItem(K)||'null')||{p:null,d:{}};
+const save=()=>localStorage.setItem(K,JSON.stringify(S));
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const shift=(ds,n)=>{const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return fmt(d)};
+let cur=fmt(new Date()),V='cal',cm=cur.slice(0,7);
+const tmb=p=>10*p.w+6.25*p.h-5*p.a+(p.sex=='m'?5:-161);
+const passive=()=>Math.round(tmb(S.p)*1.2);
+const day=ds=>S.d[ds]||{meals:[],act:null,tip:''};
+function stats(ds){const d=day(ds),sm=k=>d.meals.reduce((a,m)=>a+(m[k]||0),0),i=sm('k'),o=passive()+(d.act?d.act.k:0);return{i,o,b:i-o,p:sm('p'),c:sm('c'),f:sm('f'),closed:!!d.act}}
+function goals(ds){const adj={'perder peso':-500,'ganar músculo':300}[S.p.goal]||0,K=Math.max(1200,stats(ds).o+adj),P=Math.round(1.6*S.p.w),F=Math.round(.25*K/9),C=Math.max(0,Math.round((K-4*P-9*F)/4));return{k:K,p:P,c:C,f:F}}
+function rings(vals,cols,center){const r=[88,70,52,34];let o='';vals.forEach((v,i)=>{const L=2*Math.PI*r[i],p=Math.min(1,Math.max(0.004,v||0));o+=`<circle cx="100" cy="100" r="${r[i]}" fill="none" stroke="${cols[i]}33" stroke-width="14"/><circle cx="100" cy="100" r="${r[i]}" fill="none" stroke="${cols[i]}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(p*L).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 100 100)"/>`});return `<svg viewBox="0 0 200 200" style="width:46%;max-width:190px">${o}<text x="100" y="98" text-anchor="middle" font-size="26" font-weight="700" fill="#333">${center}</text><text x="100" y="116" text-anchor="middle" font-size="11" fill="#666">kcal</text></svg>`}
+function summary(ds){const s=stats(ds),g=goals(ds),d=day(ds),cl=['#f59e0b','#22a06b','#3b82f6','#a855f7'];
+  const leg=[['Calorías',s.i,g.k,'kcal'],['Proteína',s.p,g.p,'g'],['Carbohidratos',s.c,g.c,'g'],['Grasas',s.f,g.f,'g']].map((x,i)=>`<div style="margin:6px 0"><span style="color:${cl[i]}">●</span> <b style="font-size:1.15em">${Math.round(x[1])}</b> <small>/${x[2]} ${x[3]}<br>${x[0]}</small></div>`).join('');
+  const lbl=s.b<=0?'Déficit':'Superávit',c2=s.b<=0?'def':'sup';
+  return `<div class="card"><div style="display:flex;align-items:center;gap:8px">${rings([s.i/Math.max(1,g.k),s.p/Math.max(1,g.p),s.c/Math.max(1,g.c),s.f/Math.max(1,g.f)],cl,Math.round(s.i))}<div>${leg}</div></div><hr style="border:0;border-top:1px solid #ddd"><div class="row"><div>Gasto<div class="big">${s.o}</div></div><div>${lbl}${d.act?'':' (provisional)'}<div class="big ${c2}">${Math.abs(s.b)}</div></div></div><small>kcal · gasto = pasivo ${passive()}${d.act?' + actividad '+d.act.k:''}. Las metas son orientativas según tu objetivo.</small></div>`}
+function summarize(list){if(!list.length)return'';const n=list.length,f=k=>Math.round(list.reduce((a,x)=>a+x[k],0)/n);return n+'d ing '+f('i')+' gasto '+f('o')+' bal '+f('b')}
+function buildContext(ds){
+  const mo=ds.slice(0,7),keys=Object.keys(S.d).filter(k=>S.d[k].meals.length).sort();
+  const p=S.p,L=['Perfil: '+(p.sex=='m'?'H':'M')+' '+p.a+'a '+p.w+'kg '+p.h+'cm, objetivo '+p.goal+', TMB '+Math.round(tmb(p))];
+  const months=[...new Set(keys.map(k=>k.slice(0,7)))].filter(m=>m<mo);
+  months.slice(-3).forEach(m=>L.push(m+': '+summarize(keys.filter(k=>k.startsWith(m)).map(k=>stats(k)))));
+  const wk={};keys.filter(k=>k.startsWith(mo)&&k<ds).forEach(k=>{const w=Math.ceil(+k.slice(8)/7);(wk[w]=wk[w]||[]).push(stats(k))});
+  Object.keys(wk).forEach(w=>L.push('S'+w+': '+summarize(wk[w])));
+  return L.join('\n');
+}
+const FB=['gemini-3.5-flash-lite','gemini-3.1-flash-lite'],TO=45000;
+function pj(j){const p=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+  const t=p.filter(x=>!x.thought&&x.text).map(x=>x.text).join('');const i=t.indexOf('{'),k=t.lastIndexOf('}');
+  if(i<0||k<i)throw Error('Respuesta vacía o incompleta del modelo');return JSON.parse(t.slice(i,k+1))}
+async function gem(parts){
+  if(!S.p.key)throw Error('Falta la API key de Gemini (Ajustes).');
+  const ms=[S.p.model||'gemini-3.8-flash',...FB].filter((m,i,a)=>a.indexOf(m)==i);let last;
+  for(const m of ms){for(let t=0;t<2;t++){
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),TO);let iv=0;
+    try{const t0=Date.now();iv=setInterval(()=>msg('Consultando '+m+'… '+Math.round((Date.now()-t0)/1000)+' s'),1000);msg('Consultando '+m+'…');
+      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+S.p.key,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})});
+      const j=await r.json();
+      if(r.ok)return pj(j);
+      const e=Error(j.error&&j.error.message||r.status);e.st=r.status;throw e
+    }catch(x){let e=x;if(e.name=='AbortError')e=Error('El modelo tardó más de '+TO/1000+' s en responder');
+      last=e;if(e.st&&![429,500,503,404].includes(e.st))throw e;if(e.st==404)break;
+      msg('Falló '+m+', reintentando…');if(!t)await new Promise(r=>setTimeout(r,1500))
+    }finally{clearTimeout(tm);clearInterval(iv)}}}
+  throw last}
+const msg=t=>$('msg').textContent=t||'';
+function R(){$('app').innerHTML=S.p?(V=='cal'?cal():page()):onboard();hydrate()}
+function onboard(){const p=S.p||{};return `<div class="card"><h2>Tus datos</h2><small>Sirven para estimar tu gasto calórico.</small>
+<select id="sex"><option value="m">Hombre</option><option value="f">Mujer</option></select>
+<input id="a" type="number" placeholder="Edad" value="${p.a||''}"><input id="w" type="number" placeholder="Peso (kg)" value="${p.w||''}"><input id="h" type="number" placeholder="Altura (cm)" value="${p.h||''}">
+<select id="goal"><option>perder peso</option><option>mantener</option><option>ganar músculo</option></select>
+<input id="key" placeholder="API key de Gemini" value="${esc(p.key||'')}"><input id="country" placeholder="País (para platos típicos)" value="${esc(p.country||'Colombia')}"><input id="model" placeholder="Modelo Gemini" value="${esc(p.model||'gemini-3.8-flash')}"><input id="ghr" placeholder="Respaldo en GitHub: usuario/repositorio (opcional)" value="${esc(p.gh&&p.gh.repo||'')}"><input id="ght" type="password" placeholder="Token de GitHub solo de ese repositorio (opcional)" value="${esc(p.gh&&p.gh.token||'')}"><button onclick="saveP()">Guardar</button></div>`}
+function saveP(){const p={sex:$('sex').value,a:+$('a').value,w:+$('w').value,h:+$('h').value,goal:$('goal').value,key:$('key').value.trim(),model:$('model').value.trim()||'gemini-3.8-flash',country:$('country').value.trim()||'Colombia',gh:{repo:$('ghr').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,''),token:$('ght').value.trim()}};
+  if(!(p.a>0&&p.w>0&&p.h>0)){msg('Completa edad, peso y altura.');return}msg();S.p=p;save();V='cal';R()}
+function page(){
+  const d=day(cur),s=stats(cur),dt=new Date(cur+'T12:00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'});
+  const cls=s.b<=0?'def':'sup',lbl=s.b<=0?'Déficit':'Superávit';
+  return `<button class="s" onclick="V='cal';cm=cur.slice(0,7);R()">← Calendario</button><div class="card nav"><button onclick="go(-1)">‹</button><h3 style="text-transform:capitalize">${dt}</h3><button onclick="go(1)">›</button></div>
+${weekStrip()}${summary(cur)}
+<div class="card"><h3>Comidas</h3>${mealsHtml(d)}
+${D?chat():pend()+`<button onclick="takePhoto()">📷 Foto</button><button onclick="startChat()">💬 Escribir</button>`}<input id="g" type="file" accept="image/*" hidden onchange="photo(this)"></div>
+<div class="card"><h3>Cierre del día</h3><small>¿Qué actividades hiciste hoy?</small><textarea id="act" rows="3" placeholder="Ej: caminé 40 min, gimnasio 1 h">${esc(d.act?d.act.txt:'')}</textarea>${mics('act')}<button onclick="closeDay()">Calcular gasto y cerrar día</button>${d.tip?`<p>💡 ${esc(d.tip)}</p>`:''}</div>
+<div class="card"><button class="s" style="background:#b3402a" onclick="delDay()">🗑 Borrar este día</button></div>`}
+function R2(){$('app').innerHTML=onboard();$('sex').value=S.p.sex;$('goal').value=S.p.goal}
+function delDay(){if(confirm('¿Borrar todo el registro de este día?')){(day(cur).meals||[]).forEach(m=>m.img&&idel(m.img));delete S.d[cur];save();V='cal';cm=cur.slice(0,7);R()}}
+function openDay(k){cur=k;V='day';R()}
+function cmGo(n){const [y,m]=cm.split('-').map(Number);cm=fmt(new Date(y,m-1+n,1)).slice(0,7);R()}
+function cal(){const bk=Object.keys(S.d).length&&(!S.lastBk||Date.now()-S.lastBk>6048e5)?'<div class="card" style="background:#fde8d8"><small>⚠️ Hace más de una semana que no exportas un respaldo (o nunca lo hiciste). Si borras la app pierdes tus registros.</small><button onclick="exp()">Exportar respaldo ahora</button></div>':'';const [y,m]=cm.split('-').map(Number),off=(new Date(y,m-1,1).getDay()+6)%7,n=new Date(y,m,0).getDate(),td=fmt(new Date());
+  let c=['L','M','X','J','V','S','D'].map(x=>`<b>${x}</b>`).join('')+'<i></i>'.repeat(off),reg=0,df=0,sp=0,op=0;
+  for(let d=1;d<=n;d++){const k=cm+'-'+String(d).padStart(2,'0'),x=S.d[k],has=x&&(x.meals.length||x.act);if(has)reg++;
+    let col='#9aa0a6',pc=0;if(has){const st=stats(k),g=goals(k);pc=Math.min(1,st.i/Math.max(1,g.k));if(st.closed){if(st.b<=0){col='#2a9d5c';df++}else{col='#e0542b';sp++}}else op++}
+    c+=`<button style="padding:3px 0;margin:0;background:#fff;color:#333;border:${k==td?'2px solid #b3402a':'1px solid #ccc'}" onclick="openDay('${k}')">${has?`<svg width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="13" fill="none" stroke="#e5e5e5" stroke-width="4"/><circle cx="17" cy="17" r="13" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(Math.max(.02,pc)*81.7).toFixed(1)} 81.7" transform="rotate(-90 17 17)"/><text x="17" y="21" text-anchor="middle" font-size="11" fill="#333">${d}</text></svg>`:d}</button>`}
+  return `${bk}<div class="card nav"><button onclick="cmGo(-1)">‹</button><h3 style="text-transform:capitalize">${new Date(y,m-1,1).toLocaleDateString('es',{month:'long',year:'numeric'})}</h3><button onclick="cmGo(1)">›</button></div>
+<div class="card"><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">${c}</div><small>${df} en déficit · ${sp} en superávit · ${op} sin cerrar.<br>🟢 déficit &nbsp;🟠 superávit &nbsp;⚪ sin cerrar (faltan las actividades del día). Toca un día para abrirlo.</small></div>
+<div class="card"><button onclick="openDay(fmt(new Date()))">Ir a hoy</button><button class="s" onclick="R2()">Ajustes</button> <button class="s" onclick="exp()">Exportar copia</button> ${ghBtns()}<button class="s" onclick="$('imp').click()">Importar copia</button><input id="imp" type="file" accept="application/json,.json" hidden onchange="imp(this)"><br><small>v1.0</small></div>`}
+function go(n){cur=shift(cur,n);R()}
+function del(i){if(!confirm('¿Borrar esta comida?'))return;day(cur);S.d[cur]=day(cur);const mm=S.d[cur].meals.splice(i,1)[0];if(mm&&mm.img)idel(mm.img);save();R()}
+function small(file){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*sc;c.height=im.height*sc;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.7).split(',')[1])};im.onerror=no;im.src=URL.createObjectURL(file)})}
+let D=null,MR=null,CH=[];
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('bitacora_img',1);r.onupgradeneeded=()=>r.result.createObjectStore('i');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function iput(k,v){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('i','readwrite');t.objectStore('i').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
+async function iget(k){const d=await idb();return new Promise((ok,no)=>{const q=d.transaction('i').objectStore('i').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}
+async function idel(k){try{const d=await idb();d.transaction('i','readwrite').objectStore('i').delete(k)}catch(e){}}
+function hydrate(){if(!document.querySelectorAll)return;document.querySelectorAll('img[data-i]').forEach(async im=>{try{const v=await iget(im.dataset.i);if(v)im.src='data:image/jpeg;base64,'+v}catch(e){}})}
+function zoom(u){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:9';o.innerHTML='<img src="'+u+'" style="max-width:100%;max-height:100%">';o.onclick=()=>o.remove();document.body.appendChild(o)}
+const mealsHtml=d=>d.meals.map((m,i)=>`<div style="display:flex;gap:8px;margin-bottom:8px">${m.img?`<img data-i="${m.img}" style="width:72px;height:72px;object-fit:cover;border-radius:8px" onclick="zoom(this.src)">`:''}<div><b>${m.k} kcal</b>${m.p!=null?` <small>P ${m.p}g · C ${m.c}g · G ${m.f}g</small>`:''} <button class="s" onclick="del(${i})">✕</button><br><small>${m.items.map(x=>esc(x.n)+' '+x.g+'g ('+x.k+')').join(', ')}</small></div></div>`).join('')||'<small>Sin registros.</small>';
+function pd(){if(D&&(D.id||D.msgs.length))localStorage.setItem('bitacora_draft',JSON.stringify({id:D.id||null,day:D.day||cur,items:D.items,msgs:D.msgs,sent:D.sent}))}
+function pend(){const x=localStorage.getItem('bitacora_draft');if(!x||D)return'';const q=JSON.parse(x);return `<div style="background:#fff3cd;padding:8px;border-radius:8px;margin-bottom:6px"><small>📌 Tienes una comida sin guardar (${q.day}).</small><button onclick="resume()">Continuar</button><button class="s" onclick="dropDraft()">Descartar</button></div>`}
+async function resume(){const q=JSON.parse(localStorage.getItem('bitacora_draft'));D={id:q.id,day:q.day,img:null,items:q.items,msgs:q.msgs,sent:q.sent};if(q.id&&!q.sent)D.img=await iget(q.id);cur=q.day;V='day';R()}
+function dropDraft(){if(!confirm('¿Descartar la comida sin guardar? La foto se eliminará.'))return;const q=JSON.parse(localStorage.getItem('bitacora_draft'));if(q.id)idel(q.id);localStorage.removeItem('bitacora_draft');R()}
+function cancelChat(){if((D.id||D.items.length)&&!confirm('¿Descartar esta comida? La foto se eliminará.'))return;if(D.id)idel(D.id);localStorage.removeItem('bitacora_draft');D=null;R()}
+function retry(){if(!(D&&D.id&&!D.sent))return;if(D.img)turn('Esta es la foto de mi comida.');else iget(D.id).then(b=>{D.img=b;turn('Esta es la foto de mi comida.')})}
+const SRok=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+const mics=id=>(SRok?`<button class="s" onclick="dict('${id}')">🎤 Dictar</button> `:'')+`<button class="s" onclick="note('${id}')">🎙 Nota de voz</button>`;
+function chat(){return `<div style="background:#f0ebe0;border-radius:10px;padding:8px">${D.id?`<img data-i="${D.id}" style="width:100%;max-height:200px;object-fit:cover;border-radius:8px">`:''}${D.msgs.map(m=>`<p style="margin:4px 0;text-align:${m.r=='u'?'right':'left'}"><b>${m.r=='u'?'Tú':'IA'}:</b> ${esc(m.t)}</p>`).join('')}
+${D.items.length?`<small>Actual: ${D.items.map(x=>esc(x.n)+' '+x.g+'g ('+x.k+')').join(', ')} = <b>${D.items.reduce((a,x)=>a+x.k,0)} kcal</b></small>`:''}
+<textarea id="ci" rows="2" placeholder="Describe o corrige la comida…"></textarea>${mics('ci')}<button onclick="send()">Enviar</button>${D.id&&!D.sent?'<button onclick="retry()">↻ Reintentar análisis de la foto</button>':''}<button onclick="saveMeal()">✅ Guardar comida</button><button class="s" onclick="cancelChat()">Descartar</button></div>`}
+function startChat(){D={id:null,day:cur,img:null,items:[],msgs:[],sent:0};R()}
+function send(){const t=$('ci').value.trim();if(t)turn(t)}
+function saveMeal(){if(!D.items.length){msg('Aún no hay alimentos.');return}msg();const k0=D.day||cur,d=S.d[k0]=day(k0),sm=k=>Math.round(D.items.reduce((a,x)=>a+(x[k]||0),0)*10)/10;
+  d.meals.push({items:D.items,k:sm('k'),p:sm('p'),c:sm('c'),f:sm('f'),img:D.id||null});localStorage.removeItem('bitacora_draft');D=null;save();R()}
+async function turn(t){
+  msg('Pensando…');D.msgs.push({r:'u',t});R();
+  try{const parts=[{text:'Eres nutricionista experto en la cocina de '+(S.p.country||'Colombia')+'. Asume las preparaciones típicas de ese país (por ejemplo arroz con un poco de aceite y sofrito, porciones habituales) y NO preguntes por lo que es habitual u obvio. Cuando hay foto, estima la cantidad VISIBLE de cada alimento (no solo cual es): compara con referencias del plato (plato llano de unos 25 cm, cubiertos, vaso, mano), el espesor y la fraccion del plato que ocupa, y conviertelo a gramos y kcal. Indica en msg el tamano de plato o porcion que asumiste (ejemplo: plato de 25 cm, 1 taza de arroz); si no hay referencia, asume un plato estandar y dilo. Estado actual de la comida (JSON): '+JSON.stringify(D.items)+'\nConversación:\n'+D.msgs.slice(-8).map(m=>(m.r=='u'?'Usuario: ':'IA: ')+m.t).join('\n')+'\nActualiza los alimentos según lo que dice el usuario (y la foto si hay). Haz UNA pregunta breve solo si la respuesta cambiaría el total en más de unas 100 kcal y no se puede deducir (ejemplo: jugo de qué fruta y si con azúcar, agua o leche; frito u horneado). Si no, no preguntes: usa la suposición más común y menciónala en una frase corta en msg para que el usuario pueda corregirla. Responde solo JSON: {"items":[{"n":"nombre","g":numero,"k":numero,"p":proteina_g,"c":carbohidratos_g,"f":grasa_g}],"msg":"texto breve"}'}];
+    if(D.img&&!D.sent)parts.push({inline_data:{mime_type:'image/jpeg',data:D.img}});
+    const r=await gem(parts);D.sent=1;
+    const n1=v=>Math.round((+v||0)*10)/10;D.items=(r.items||[]).map(x=>({n:String(x.n),g:Math.round(x.g)||0,k:Math.round(x.k)||0,p:n1(x.p),c:n1(x.c),f:n1(x.f)}));D.msgs.push({r:'a',t:String(r.msg||'')});msg();pd()
+  }catch(e){D.msgs.pop();msg('Error: '+e.message)}R()}
+async function startPhoto(b){msg('Preparando foto…');try{const id='img'+Date.now();await iput(id,b);D={id,day:cur,img:b,items:[],msgs:[],sent:0};pd();await turn('Esta es la foto de mi comida.')}catch(e){msg('Error: '+e.message)}}
+async function photo(inp){const f=inp.files[0];if(!f)return;try{await startPhoto(await small(f))}catch(e){msg('Error: '+e.message)}inp.value=''}
+function takePhoto(){const P=window.Capacitor&&window.Capacitor.Plugins;
+  if(P&&P.Camera){P.Camera.getPhoto({quality:75,width:1280,correctOrientation:true,resultType:'base64',source:'PROMPT',promptLabelHeader:'Foto de la comida',promptLabelPhoto:'Elegir de la galería',promptLabelPicture:'Tomar foto',promptLabelCancel:'Cancelar'}).then(r=>startPhoto(r.base64String)).catch(e=>{if(!/cancel/i.test(String(e&&e.message||e)))msg('Cámara: '+(e&&e.message||e))})}
+  else $('g').click()}
+function ringSvg(k,txt){const x=S.d[k],has=x&&(x.meals.length||x.act);let col='#9aa0a6',pc=0;if(has){const st=stats(k),g=goals(k);pc=Math.min(1,st.i/Math.max(1,g.k));if(st.closed)col=st.b<=0?'#2a9d5c':'#e0542b'}
+  return `<svg width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="13" fill="none" stroke="#e5e5e5" stroke-width="4"/>${has?`<circle cx="17" cy="17" r="13" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(Math.max(.02,pc)*81.7).toFixed(1)} 81.7" transform="rotate(-90 17 17)"/>`:''}${txt?`<text x="17" y="21" text-anchor="middle" font-size="11" fill="#333">${txt}</text>`:''}</svg>`}
+function weekStrip(){const mon=shift(cur,-((new Date(cur+'T12:00:00').getDay()+6)%7)),nm=['lun','mar','mié','jue','vie','sáb','dom'];let h='';
+  for(let i=0;i<7;i++){const k=shift(mon,i),sel=k==cur;
+    h+=`<div onclick="openDay('${k}')" style="text-align:center;cursor:pointer"><small>${nm[i]}</small><div style="margin:2px auto;width:28px;height:28px;line-height:28px;border-radius:50%;font-weight:600;${sel?'background:#f59e0b;color:#fff':''}">${+k.slice(8)}</div>${ringSvg(k,'')}</div>`}
+  return `<div class="card" style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:10px 4px">${h}</div>`}
+const add=(id,t)=>{const e=$(id);e.value+=(e.value?' ':'')+t};
+function dict(id){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){msg('Dictado no disponible aquí; usa nota de voz.');return}
+  const r=new SR();r.lang='es-ES';r.onresult=e=>add(id,e.results[0][0].transcript);r.onerror=e=>msg('Dictado: '+e.error);r.onend=()=>msg();msg('🎤 Escuchando…');r.start()}
+const b64=bl=>new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.readAsDataURL(bl)});
+async function note(id){
+  if(MR){MR.stop();return}
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});CH=[];MR=new MediaRecorder(st);
+    MR.ondataavailable=e=>CH.push(e.data);
+    MR.onstop=async()=>{st.getTracks().forEach(t=>t.stop());const mt=(MR.mimeType||'audio/webm').split(';')[0];MR=null;msg('Transcribiendo…');
+      try{const r=await gem([{text:'Transcribe este audio en español. Responde solo JSON: {"t":"texto"}'},{inline_data:{mime_type:mt,data:await b64(new Blob(CH,{type:mt}))}}]);add(id,String(r.t||''));msg()}catch(e){msg('Error: '+e.message)}};
+    MR.start();msg('🎙 Grabando… pulsa "Nota de voz" otra vez para detener')}catch(e){msg('Micrófono: '+e.message)}}
+async function closeDay(){const t=$('act').value.trim();if(!t){msg('Describe tus actividades.');return}msg('Calculando…');
+  try{const d=S.d[cur]=day(cur),s=stats(cur);
+    const r=await gem([{text:'Contexto resumido:\n'+buildContext(cur)+'\nHoy: ingesta '+s.i+' kcal, gasto pasivo '+passive()+'.\nActividades de hoy: '+t+'\nEstima las kcal gastadas SOLO por esas actividades y da un consejo breve. JSON: {"k":numero,"tip":"texto"}'}]);
+    d.act={txt:t,k:Math.round(r.k)||0};d.tip=String(r.tip||'');save();msg();R();ghPush(0)
+  }catch(e){msg('Error: '+e.message)}}
+async function exp(){const j=snap(),P=window.Capacitor&&window.Capacitor.Plugins;
+  try{if(P&&P.Filesystem&&P.Share){const r=await P.Filesystem.writeFile({path:'bitacora-respaldo.json',data:j,directory:'CACHE',encoding:'utf8'});await P.Share.share({title:'Respaldo Bitácora',url:r.uri,dialogTitle:'Guardar respaldo'})}
+    else if(navigator.canShare&&navigator.canShare({files:[new File([j],'bitacora-respaldo.json',{type:'application/json'})]})){await navigator.share({files:[new File([j],'bitacora-respaldo.json',{type:'application/json'})]})}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j],{type:'application/json'}));a.download='bitacora-respaldo.json';a.click()}
+    S.lastBk=Date.now();save();msg();R()}catch(e){msg('No se pudo exportar: '+e.message)}}
+const snap=()=>{const x=JSON.parse(JSON.stringify(S));if(x.p){delete x.p.key;delete x.p.gh}return JSON.stringify(x)};
+const b64u=t=>btoa(unescape(encodeURIComponent(t)));
+const ghU=()=>'https://api.github.com/repos/'+S.p.gh.repo+'/contents/respaldo.json';
+const ghOk=()=>!!(S.p&&S.p.gh&&S.p.gh.repo&&S.p.gh.token);
+const ghH=a=>({Authorization:'Bearer '+S.p.gh.token,Accept:a||'application/vnd.github+json'});
+async function ghPush(manual){if(!ghOk()){if(manual)msg('Configura repositorio y token en Ajustes.');return}
+  try{msg('Subiendo respaldo…');let sha;const r0=await fetch(ghU(),{headers:ghH()});
+    if(r0.ok)sha=(await r0.json()).sha;else if(r0.status!=404)throw Error('GitHub '+r0.status);
+    const r=await fetch(ghU(),{method:'PUT',headers:ghH(),body:JSON.stringify({message:'Respaldo '+new Date().toISOString(),content:b64u(snap()),sha})});
+    if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw Error('GitHub '+r.status+' '+m)}
+    S.lastBk=S.lastGh=Date.now();save();msg(manual?'Respaldo subido a GitHub ✓':'');if(manual)R()}catch(e){msg('Respaldo en GitHub falló: '+e.message)}}
+async function ghPull(){if(!ghOk()){msg('Configura repositorio y token en Ajustes.');return}
+  if(!confirm('Esto reemplaza TODOS los datos de este dispositivo por el último respaldo de GitHub. ¿Continuar?'))return;
+  try{msg('Descargando respaldo…');const r=await fetch(ghU(),{headers:ghH('application/vnd.github.raw+json')});if(!r.ok)throw Error('GitHub '+r.status);
+    const x=await r.json();if(!x||!x.p||typeof x.d!='object')throw Error('respaldo no válido');const o=S.p;
+    S=x;S.p=Object.assign({},x.p,{key:o.key||'',gh:o.gh});S.lastBk=S.lastGh=Date.now();save();msg('Restaurado ✓');V='cal';R()}catch(e){msg('Restaurar falló: '+e.message)}}
+const ghBtns=()=>ghOk()?'<button class="s" onclick="ghPush(1)">☁️ Subir a GitHub</button> <button class="s" onclick="ghPull()">Restaurar de GitHub</button> ':'';
+function autoPush(){if(ghOk()&&Object.keys(S.d).length&&(!S.lastGh||Date.now()-S.lastGh>72e6))ghPush(0)}
+function imp(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const x=JSON.parse(r.result);if(!x||!x.p||typeof x.d!='object')throw Error('archivo no válido');
+    if(!confirm('Se reemplazarán los datos actuales por la copia ('+Object.keys(x.d).length+' días). ¿Continuar?'))return;
+    const o=S.p||{};S=x;S.p=Object.assign({},x.p,{key:o.key||x.p.key||'',gh:o.gh||x.p.gh});S.lastBk=Date.now();save();msg();V='cal';R()}catch(e){msg('Importar: '+e.message)}};r.readAsText(f);inp.value=''}
+if('serviceWorker' in navigator&&location.protocol.indexOf('http')==0&&!window.Capacitor)navigator.serviceWorker.register('sw.js');
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+R();
+autoPush();
+</script></body></html>
